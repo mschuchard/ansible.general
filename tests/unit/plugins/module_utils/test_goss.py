@@ -52,6 +52,32 @@ def test_goss_cmd_errors():
     with pytest.warns(SyntaxWarning, match='Specified YAML or JSON file does not contain valid YAML or JSON: .gitignore'), pytest.raises(ValueError):
         goss.cmd(action='render', gossfile=Path('.gitignore'))
 
+    # test fails on add without resource or name
+    with pytest.raises(RuntimeError, match='Both resource and name must be provided for add action'):
+        goss.cmd(action='add', args={'resource': 'file'})
+    with pytest.raises(RuntimeError, match='Both resource and name must be provided for add action'):
+        goss.cmd(action='add', args={'name': ['/etc']})
+
+    # test fails on invalid resource
+    with pytest.raises(ValueError, match='The specified parameter value for resource registry is not acceptable for GoSS'):
+        goss.cmd(action='add', args={'resource': 'registry', 'name': ['foo']})
+
+    # test fails on existing gossfile with nonexistent directory as gossfile
+    with pytest.raises(FileNotFoundError, match='GoSSfile does not exist or is invalid: /home'):
+        goss.cmd(action='add', args={'resource': 'file', 'name': ['/etc']}, gossfile=Path('/home'))
+
+    # test nonexistent gossfile still fails for other actions
+    with pytest.raises(FileNotFoundError, match='GoSSfile does not exist or is invalid: /gossfile.yaml'):
+        goss.cmd(action='validate', gossfile=Path('/gossfile.yaml'))
+
+    # test fails on autoadd without name
+    with pytest.raises(RuntimeError, match='Name must be provided for autoadd action'):
+        goss.cmd(action='autoadd')
+
+    # test unsupported resource arg for autoadd warns and is discarded
+    with pytest.warns(RuntimeWarning, match='Unsupported GoSS arg specified: resource'):
+        assert goss.cmd(action='autoadd', args={'name': ['/etc'], 'resource': 'file'}) == ['goss', 'autoadd', '/etc']
+
 
 def test_goss_cmd():
     """test various cmd returns"""
@@ -103,6 +129,28 @@ def test_goss_cmd():
         'https://example.com/goss',
         '-l',
         ':8765',
+    ]
+
+    # positional args last regardless of dict order, exclude_attr repeated, nonexistent gossfile permitted
+    assert goss.cmd(
+        action='add',
+        args={'name': ['/etc', '/tmp'], 'exclude_attr': ['size', 'mode'], 'resource': 'file', 'log_level': 'info'},
+        gossfile=Path('/nonexistent.yaml'),
+    ) == ['goss', '-L', 'INFO', '-g', '/nonexistent.yaml', 'add', '--exclude-attr', 'size', '--exclude-attr', 'mode', 'file', '/etc', '/tmp']
+
+    # test add with default gossfile and minimal args
+    assert goss.cmd(action='add', args={'resource': 'kernel-param', 'name': ['kernel.ostype']}) == ['goss', 'add', 'kernel-param', 'kernel.ostype']
+
+    # test autoadd with nonexistent gossfile, package, and multiple names
+    assert goss.cmd(action='autoadd', args={'package': 'rpm', 'name': ['/etc', 'sshd']}, gossfile=Path('/nonexistent.yaml')) == [
+        'goss',
+        '--package',
+        'rpm',
+        '-g',
+        '/nonexistent.yaml',
+        'autoadd',
+        '/etc',
+        'sshd',
     ]
 
 
@@ -191,3 +239,14 @@ def test_global_args_to_cmd():
     ]
     # only the global args were consumed; unrelated keys remain for downstream action-arg handling
     assert args == {'format': 'json'}
+
+
+def test_gossfile_contents():
+    """test gossfile_contents returns the contents of a gossfile"""
+    gossfile = Path(f'{utils.fixtures_dir()}/goss.yaml')
+    assert goss.gossfile_contents(gossfile) == gossfile.read_text(encoding='UTF-8')
+    # test gossfile contents are none for nonexistent file, and the file text otherwise
+    gossfile = Path('goss.yaml')
+    assert goss.gossfile_contents(gossfile) is None
+    gossfile.write_text('file: {}', encoding='UTF-8')
+    assert goss.gossfile_contents(gossfile) == 'file: {}'

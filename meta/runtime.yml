@@ -11,6 +11,8 @@ action_groups:
   - faas_push
   - faas_remove
   goss:
+  - goss_add
+  - goss_autoadd
   - goss_render
   - goss_serve
   - goss_validate

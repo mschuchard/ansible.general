@@ -13,9 +13,37 @@ FLAGS_MAP: Final[dict[str, dict[str, str]]] = {
     'render': {'debug': '--debug'},
 }
 
+# list of resource types that can be added to a gossfile
+ADD_RESOURCES: Final[list[str]] = [
+    'package',
+    'file',
+    'addr',
+    'port',
+    'service',
+    'user',
+    'group',
+    'command',
+    'dns',
+    'process',
+    'http',
+    'goss',
+    'kernel-param',
+    'mount',
+    'interface',
+]
+
 # dictionary that maps input args to goss args
 GLOBAL_ARGS_MAP: Final[dict[str, str]] = {'log_level': '-L', 'package': '--package', 'vars': '--vars', 'vars_inline': '--vars-inline'}
 ARGS_MAP: Final[dict[str, dict[str, str]]] = {
+    # resource and name are positional for add, and name is positional for autoadd, and so have no flag
+    'add': {
+        'exclude_attr': '--exclude-attr',
+        'name': '',
+        'resource': '',
+    },
+    'autoadd': {
+        'name': '',
+    },
     'serve': {
         'cache': '-c',
         'endpoint': '-e',
@@ -34,7 +62,7 @@ ARGS_MAP: Final[dict[str, dict[str, str]]] = {
 }
 
 
-def cmd(action: str, flags: set[str] = set(), args: dict[str, str | int | dict] = {}, gossfile: Path | None = None) -> list[str]:
+def cmd(action: str, flags: set[str] = set(), args: dict[str, str | int | dict | list[str]] = {}, gossfile: Path | None = None) -> list[str]:
     """constructs a list representing the goss command to execute"""
     # default gossfile value
     if gossfile is None:
@@ -46,7 +74,8 @@ def cmd(action: str, flags: set[str] = set(), args: dict[str, str | int | dict] 
 
     # initialize goss command with executable, global args, and action
     # IMPORTANT: global_args_to_cmd mutates the args reference by removing global argument entries
-    command: list[str] = ['goss'] + global_args_to_cmd(gossfile=gossfile, args=args) + [action]
+    # the add and autoadd actions create the gossfile if it does not yet exist, so only the other actions require an existing gossfile
+    command: list[str] = ['goss'] + global_args_to_cmd(gossfile=gossfile, args=args, must_exist=action not in ['add', 'autoadd']) + [action]
 
     # disable color if validate action
     if action == 'validate':
@@ -58,9 +87,20 @@ def cmd(action: str, flags: set[str] = set(), args: dict[str, str | int | dict] 
     # construct list of goss args
     # not all actions have args, so return empty dict by default to shortcut to RuntimeError for unsupported arg if arg specified for action without args
     action_args_map: dict[str, str] = ARGS_MAP.get(action, {})
+    positional_args: dict[str, str | int | dict | list[str]] = {}
     for arg, arg_value in args.items():
         # verify this is a valid action argument
         if arg in action_args_map:
+            # resource and name args are positional for add and autoadd; defer until after all other args
+            if action in ['add', 'autoadd'] and arg in ['resource', 'name']:
+                positional_args[arg] = arg_value
+                continue
+            # list args require the arg flag to be repeated before each value
+            if isinstance(arg_value, list):
+                for value in arg_value:
+                    command.extend([action_args_map[arg], str(value)])
+                continue
+
             # port arg requires int-->str and : prefix
             if arg == 'port':
                 arg_value = f':{arg_value}'
@@ -85,10 +125,41 @@ def cmd(action: str, flags: set[str] = set(), args: dict[str, str | int | dict] 
             # unsupported arg specified
             warnings.warn(f'Unsupported GoSS arg specified: {arg}', RuntimeWarning)
 
+    # append positional args last so the resource type (add only) and then the resource names are always the final elements of the command
+    if action in ['add', 'autoadd']:
+        resource: str | int | dict | list[str] | None = positional_args.get('resource')
+        names: str | int | dict | list[str] | None = positional_args.get('name')
+
+        # the resource type is also required by goss for the add action, and both are typically caught before this point
+        if action == 'add' and (not resource or not names):
+            raise RuntimeError('Both resource and name must be provided for add action')
+        # the resource names are required by goss for the autoadd action (typically caught before this point)
+        if not names:
+            raise RuntimeError(f'Name must be provided for {action} action')
+
+        if action == 'add':
+            # validate resource type
+            if resource not in ADD_RESOURCES:
+                raise ValueError(f'The specified parameter value for resource {resource} is not acceptable for GoSS')
+
+            command.append(str(resource))
+
+        command.extend(names if isinstance(names, list) else [str(names)])
+
     return command
 
 
-def global_args_to_cmd(gossfile: Path, args: dict = {}) -> list[str]:
+def gossfile_contents(gossfile: Path) -> str | None:
+    """returns the contents of the gossfile, or None if the gossfile does not exist
+    the default (cwd) gossfile is implicitly goss.yaml within the cwd
+    this is used to detect changes by actions that rewrite the gossfile on every execution"""
+    # the default gossfile is implicitly goss.yaml within the cwd
+    gossfile_path: Path = Path.cwd() / 'goss.yaml' if gossfile == Path.cwd() else gossfile
+
+    return gossfile_path.read_text(encoding='UTF-8') if gossfile_path.is_file() else None
+
+
+def global_args_to_cmd(gossfile: Path, args: dict = {}, must_exist: bool = True) -> list[str]:
     """converts goss global arguments into a list of strings suitable for extending to a command"""
     # initialize command to return
     command: list[str] = []
@@ -137,6 +208,9 @@ def global_args_to_cmd(gossfile: Path, args: dict = {}) -> list[str]:
         # verify gossfile is a file, and a valid json or yaml file
         if Path(gossfile).is_file() and universal.validate_json_yaml_file(Path(gossfile)):
             # the gossfile argument is universal and must be immediately specified before action
+            command.extend(['-g', str(gossfile)])
+        # a nonexistent gossfile is acceptable when the action creates it
+        elif not must_exist and not Path(gossfile).exists():
             command.extend(['-g', str(gossfile)])
         else:
             # error if gossfile does not exist
