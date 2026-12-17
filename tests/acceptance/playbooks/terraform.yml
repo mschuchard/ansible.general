@@ -24,6 +24,11 @@
     mschuchard.general.terraform_init:
       config_dir: "{{ playbook_dir }}/../../unit/plugins/modules/fixtures"
 
+  - name: Read all outputs for the root module in /path/to/terraform_config_dir in JSON format
+    mschuchard.general.terraform_output:
+      config_dir: "{{ playbook_dir }}/../../unit/plugins/modules/fixtures"
+      json: true
+
   - name: Produce destroy plan for /path/to/terraform_config_dir
     mschuchard.general.terraform_plan:
       config_dir: "{{ playbook_dir }}/../../unit/plugins/modules/fixtures"

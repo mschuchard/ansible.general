@@ -83,6 +83,9 @@ def test_terraform_cmd():
         f'{utils.fixtures_dir()}/config.tf',
     ]
 
+    # test output with json flag and state arg
+    assert terraform.cmd(action='output', flags={'json'}, args={'state': 'in.tfstate'}) == ['terraform', 'output', '-no-color', '-json', '-state=in.tfstate']
+
 
 def test_ansible_to_terraform_errors():
     """test various ansible_to_terraform errors"""

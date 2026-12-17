@@ -1,5 +1,6 @@
 ### 1.5.0 (Next)
 - Add `goss_add` and `goss_autoadd` plugin modules.
+- Add `terraform_output` plugin module.
 
 ### 1.4.4
 - Add new parameters for `packer` plugin modules.

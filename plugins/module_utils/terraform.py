@@ -31,6 +31,10 @@ FLAGS_MAP: Final[dict[str, dict[str, str]]] = {
         'reconfigure': '-reconfigure',
         'upgrade': '-upgrade',
     },
+    'output': {
+        'json': '-json',
+        'raw': '-raw',
+    },
     'plan': {
         'compact_warnings': '-compact-warnings',
         'destroy': '-destroy',
@@ -81,6 +85,9 @@ ARGS_MAP: Final[dict[str, dict[str, str]]] = {
         'resource': '',
         'var': '',
         'var_file': '',
+    },
+    'output': {
+        'state': '-state=',
     },
     'plan': {
         'generate_config': '-generate-config-out=',

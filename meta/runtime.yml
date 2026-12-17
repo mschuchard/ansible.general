@@ -29,6 +29,7 @@ action_groups:
   - terraform_fmt
   - terraform_import
   - terraform_init
+  - terraform_output
   - terraform_plan
   - terraform_test
   - terraform_validate

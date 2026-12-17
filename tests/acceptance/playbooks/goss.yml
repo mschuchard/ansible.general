@@ -3,6 +3,19 @@
   hosts: localhost
   gather_facts: false
   tasks:
+  - name: Add a file resource to a gossfile
+    mschuchard.general.goss_add:
+      gossfile: "{{ playbook_dir }}/../../unit/plugins/modules/fixtures/goss.yaml"
+      resource: file
+      name: /etc
+      exclude_attr:
+      - size
+
+  - name: Automatically add all resources matching a name to a gossfile
+    mschuchard.general.goss_autoadd:
+      gossfile: "{{ playbook_dir }}/../../unit/plugins/modules/fixtures/goss.yaml"
+      name: /etc
+
   - name: Render a gossfile
     mschuchard.general.goss_render:
       gossfile: "{{ playbook_dir }}/../../unit/plugins/modules/fixtures/goss.yaml"
